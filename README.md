@@ -1,7 +1,12 @@
 # NorthGate Studios Staff Management
 
-The staff management bot for NorthGate Studios. Handles staff promotions,
-infractions, and staff reports.
+**Status:** Done
+
+The HR bot is built and live (two-server split, HR panel, roster-writing HR commands, staff reports, termination letters); promotion requests and staff applications were talked about but are not built.
+
+The staff management bot for NorthGate Studios. Handles hiring, promotions,
+infractions, leave, the staff roster sheet, and staff reports. Built by Beanz,
+with Brooks over Live Share.
 
 It runs across two servers with different jobs:
 
@@ -18,7 +23,18 @@ everything still logs in the hub.
 ## Setup
 
 1. `npm install`
-2. Fill in `.env` with the bot token, client id, and both owner ids.
+2. Fill in `.env`:
+
+   ```
+   DISCORD_TOKEN=your_bot_token_here
+   CLIENT_ID=your_application_id_here
+   OWNER_ID_1=first_owner_id
+   OWNER_ID_2=second_owner_id
+   ```
+
+   Optional: `ROSTER_SHEET_ID` (point at a test copy of the sheet),
+   `GOOGLE_CREDENTIALS_FILE`, `STAFF_HANDBOOK_URL`, `HR_PANEL_INTERVAL`,
+   `GIT_SYNC_INTERVAL`.
 3. Turn on the **Server Members** and **Message Content** intents in the Discord
    Developer Portal, under Bot > Privileged Gateway Intents.
 4. `node index.js`
@@ -76,9 +92,9 @@ Database Google Sheet.
 
 Setup:
 
-1. The sheet is shared, as **Editor**, with the service account
-   `id-7modbot-679@modbot-497414.iam.gserviceaccount.com`. The panel only reads,
-   but the HR commands below write to the same sheet.
+1. The sheet is shared, as **Editor**, with the Google service account whose
+   key is used below. The panel only reads, but the HR commands below write to
+   the same sheet.
 2. Copy that service account's key file into the bot folder as
    **`credentials.json`**. On the Pi this is done by hand: the file is gitignored
    and must never go through GitHub.
@@ -162,7 +178,7 @@ anything else, that stands. The status dropdown on the roster must include a
 
 **Hiring from a ticket.** When a hiring ticket opens, the ticket bot sends
 `bc!hire <Discord ID> <nickname> <Roblox ID>` in the ticket channel ("bc" is bot
-communication). The nickname can have spaces. This bot reacts with ✅ and remembers
+communication). The nickname can have spaces. This bot reacts with a check mark and remembers
 the details for that channel. When the ticket is done, HR runs `/hire` in the same
 channel with only `department`, `sheet_rank` and `rank`, and the rest is filled in.
 Typed `user`, `nickname` or `roblox_id` still win, and details sent about one person
@@ -232,3 +248,16 @@ role View Channel and take it away from everyone else.
   `/promote` and `/demote` refuse to run.
 - Filenames are lowercase. The Pi runs Linux and is case-sensitive about them,
   even though Windows is not.
+
+## How it runs
+
+- On the Raspberry Pi under PM2 as `ngc-staff` (folder `~/northgate-staff`).
+- `git-sync.js` watches GitHub and pulls new commits by itself, so every push
+  restarts the live bot. Run `npm run check` after pulling someone else's commit.
+- `credentials.json` and `assets/private/termination-template.png` are copied
+  onto the Pi by hand, never through git.
+
+## Status
+
+Live in the staff hub and the main server. Everything in the command table works.
+Not built: promotion requests and staff applications.

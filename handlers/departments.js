@@ -16,7 +16,7 @@ const DEPARTMENTS = [
   { value: 'development', label: 'Development', section: 'STUDIO DEVELOPMENT TEAM', hiring: true },
   { value: 'executive_ownership', label: 'Executive Ownership', section: 'Studio Executive Ownership', hiring: false },
   { value: 'board_of_directors', label: 'Board of Directors', section: 'Executive Board of Directors', hiring: false },
-  { value: 'it_support', label: 'IT Support', section: 'STUDIO IT SUPPORT', hiring: false },
+  { value: 'it_support', label: 'Technology and Information Security', section: 'Technology and Information Security', hiring: false },
   { value: 'sales_operations', label: 'Sales Operations', section: 'SALES Operations DEPARTMENT', hiring: false },
 ];
 

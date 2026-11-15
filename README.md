@@ -136,7 +136,7 @@ commands ask for the `department` when it is needed.
 **Firing.** `/fire` always asks which department they are leaving, and moves only
 that row. It lands under the same department on the Former Staff Roster, never
 just in the first empty row. The Former roster has its own list of department
-headers (it has Bot Development and Legal, and no IT Support or Sales), so when
+headers (it has Bot Development and Legal, and no Technology and Information Security or Sales), so when
 the department is missing there the bot adds its header, in the same order as the
 Official roster and formatted like the other headers. They are only removed from
 the staff hub when that was their last department.

@@ -27,7 +27,7 @@ async function startHrCommand(interaction) {
 function explain(err, who) {
   switch (err?.code) {
     case 'not_on_roster':
-      return `${who} is not on the Official Staff Roster, so nothing was changed.`;
+      return `${who} is not on the Official Staff Roster, so nothing was changed.${err.discordId ? ` No row has the Discord ID \`${err.discordId}\` in it: check that column on the sheet.` : ''}`;
     case 'multiple_rows':
       return `${who} is listed in more than one department (${err.departments.map(labelFor).join(', ')}). Run it again and pick the \`department\`.`;
     case 'not_in_department':

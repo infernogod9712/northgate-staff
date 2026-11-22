@@ -65,6 +65,11 @@ const NEW_HIRE = 'New Hire';
 // first real entry replaces it instead of being appended under "None".
 const EMPTY_WORDS = new Set(['', 'none', 'n/a', 'na', '-']);
 
+// A Discord ID cell can hold more than one ID (someone with an alt account:
+// "1336882793677983744, 1501030561316208790"). The row belongs to every ID in it.
+const idsIn = (text) => String(text ?? '').split(/[^0-9]+/).filter(Boolean);
+const hasId = (row, discordId) => row.kind === 'person' && row.discordIds.includes(String(discordId));
+
 function formatDate(ms) {
   return new Date(ms).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 }
@@ -160,7 +165,7 @@ function createRosterWriter({ credentialsFile, sheetId, officialTab, formerTab, 
         department = nickname;
         row.department = nickname;
       } else {
-        Object.assign(row, { kind: 'person', nickname, discordId, status, title: text('roles') });
+        Object.assign(row, { kind: 'person', nickname, discordId, discordIds: idsIn(discordId), status, title: text('roles') });
       }
       rows.push(row);
     }
@@ -168,8 +173,8 @@ function createRosterWriter({ credentialsFile, sheetId, officialTab, formerTab, 
   }
 
   function personRows(rows, discordId, section) {
-    const mine = rows.filter((r) => r.kind === 'person' && r.discordId === discordId);
-    if (!mine.length) throw new RosterError('not_on_roster', 'they are not on the Official Staff Roster');
+    const mine = rows.filter((r) => hasId(r, discordId));
+    if (!mine.length) throw new RosterError('not_on_roster', 'they are not on the Official Staff Roster', { discordId });
     if (!section) return mine;
     const inSection = mine.filter((r) => squash(r.department) === squash(section));
     if (!inSection.length) {
@@ -256,7 +261,7 @@ function createRosterWriter({ credentialsFile, sheetId, officialTab, formerTab, 
 
       const header = findSection(rows, section);
       if (!header) throw new RosterError('no_section', `there is no "${section}" section on the roster`);
-      if (rows.some((r) => r.kind === 'person' && r.discordId === discordId && squash(r.department) === squash(section))) {
+      if (rows.some((r) => hasId(r, discordId) && squash(r.department) === squash(section))) {
         throw new RosterError('already_listed', `they are already on the roster under ${header.department}`);
       }
 
@@ -354,10 +359,10 @@ function createRosterWriter({ credentialsFile, sheetId, officialTab, formerTab, 
       // Bottom-up, so deleting one row never moves the next one to be deleted.
       [...mine].sort((a, b) => b.row - a.row).forEach((person) => requests.push(deleteRow(off, person.row)));
 
-      const inSection = (rows) => rows.filter((r) => r.kind === 'person' && r.discordId === discordId && squash(r.department) === squash(section)).length;
+      const inSection = (rows) => rows.filter((r) => hasId(r, discordId) && squash(r.department) === squash(section)).length;
       const formerBefore = inSection(formerRows);
       const remaining = [...new Set(offRows
-        .filter((r) => r.kind === 'person' && r.discordId === discordId && !mine.includes(r))
+        .filter((r) => hasId(r, discordId) && !mine.includes(r))
         .map((r) => r.department))];
 
       await api.batchUpdate(requests);
@@ -420,7 +425,7 @@ function createRosterWriter({ credentialsFile, sheetId, officialTab, formerTab, 
   function lookup({ discordId }) {
     return serial(async () => {
       const { official: t } = await tables();
-      const row = (await readRows(t)).find((r) => r.kind === 'person' && r.discordId === discordId);
+      const row = (await readRows(t)).find((r) => hasId(r, discordId));
       return row ? { nickname: row.nickname, title: row.title } : null;
     });
   }

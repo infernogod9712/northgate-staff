@@ -1073,12 +1073,13 @@ const payloadText = (p) => `${p.content || ''} ${JSON.stringify((p.embeds || [])
   // =========================================================================
   section('Hiring from a ticket: bc!hire');
   // =========================================================================
-  const { handleBotMessage, parseHire, pendingHire, MAX_AGE } = require(path.join(ROOT, 'handlers', 'botcomms'));
+  const { handleBotMessage, parseHire, parseHireLine, pendingHire, MAX_AGE } = require(path.join(ROOT, 'handlers', 'botcomms'));
   const TICKET_BOT = '900000000000000001';
   const TICKET = '600000000000000050';
 
-  function botMessage(w, { authorId = TICKET_BOT, bot = true, content, channelId = TICKET, guild = w.main }) {
-    const m = { content, author: { id: authorId, bot }, guild, channel: { id: channelId }, replies: [], reactions: [] };
+  const BOT_COMMS = '600000000000000051';
+  function botMessage(w, { authorId = TICKET_BOT, bot = true, content, channelId = TICKET, guild = w.main, client }) {
+    const m = { content, author: { id: authorId, bot }, guild, channel: { id: channelId }, replies: [], reactions: [], client };
     m.reply = async (p) => { m.replies.push(p); };
     m.react = async (e) => { m.reactions.push(e); };
     return m;
@@ -1122,6 +1123,45 @@ const payloadText = (p) => `${p.content || ''} ${JSON.stringify((p.embeds || [])
     const entry = pendingHire(TICKET);
     if (entry?.discordId !== ID.NEW || entry.nickname !== 'Newbie' || entry.robloxId !== '12345') return JSON.stringify(entry);
     return m.reactions.includes('✅') || 'no ✅ reaction';
+  });
+
+  await check('the new bc!hire names the ticket first; the old form still reads the same', () => {
+    const got = [
+      parseHireLine(`${TICKET} ${ID.NEW} Big Newbie 12345`),
+      parseHireLine(`${ID.NEW} Newbie 12345`),
+      parseHireLine(`${ID.NEW} 123456789012345678 9`),
+    ];
+    const want = [
+      { ticketChannelId: TICKET, discordId: ID.NEW, nickname: 'Big Newbie', robloxId: '12345' },
+      { discordId: ID.NEW, nickname: 'Newbie', robloxId: '12345' },
+      { discordId: ID.NEW, nickname: '123456789012345678', robloxId: '9' },
+    ];
+    return JSON.stringify(got) === JSON.stringify(want) || JSON.stringify(got);
+  });
+
+  await check('a new-form bc!hire posted in the bot channel is remembered for the named ticket', async () => {
+    const w = ticketWorld();
+    const ticket = fakeChannel(w.client, TICKET);
+    ticket.guildId = MAIN;
+    const m = botMessage(w, { content: `bc!hire ${TICKET} ${ID.NEW} Newbie 12345`, channelId: BOT_COMMS, client: w.client });
+    const handled = await handleBotMessage(m);
+    if (handled?.command !== 'hire') return `returned ${JSON.stringify(handled)}`;
+    if (pendingHire(BOT_COMMS) !== null) return 'saved it against the bot channel';
+    const entry = pendingHire(TICKET);
+    if (entry?.discordId !== ID.NEW || entry.nickname !== 'Newbie' || entry.robloxId !== '12345') return JSON.stringify(entry);
+    return m.reactions.includes('✅') || 'no ✅ reaction';
+  });
+
+  await check('a new-form bc!hire naming a channel it cannot see, or in another server, saves nothing', async () => {
+    const w = ticketWorld();
+    const missing = botMessage(w, { content: `bc!hire ${TICKET} ${ID.NEW} Newbie 1`, channelId: BOT_COMMS, client: w.client });
+    await handleBotMessage(missing);
+    const elsewhere = fakeChannel(w.client, TICKET);
+    elsewhere.guildId = OTHER;
+    const foreign = botMessage(w, { content: `bc!hire ${TICKET} ${ID.NEW} Newbie 1`, channelId: BOT_COMMS, client: w.client });
+    await handleBotMessage(foreign);
+    if (pendingHire(TICKET) !== null) return 'saved it';
+    return [missing, foreign].every((m) => /cannot see a ticket channel/.test(m.replies[0]?.content ?? '')) || 'no reason given';
   });
 
   await check('bc!hire from a person, or from any other bot, is ignored', async () => {

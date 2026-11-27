@@ -177,9 +177,11 @@ anything else, that stands. The status dropdown on the roster must include a
 "New Hire" option, or `/hire` refuses with a layout error.
 
 **Hiring from a ticket.** When a hiring ticket opens, the ticket bot sends
-`bc!hire <Discord ID> <nickname> <Roblox ID>` in the ticket channel ("bc" is bot
-communication). The nickname can have spaces. This bot reacts with a check mark and remembers
-the details for that channel. When the ticket is done, HR runs `/hire` in the same
+`bc!hire <ticket channel ID> <Discord ID> <nickname> <Roblox ID>` in the bot
+communication channel, #the-techie-cave ("bc" is bot communication). The nickname can
+have spaces. This bot reacts with a check mark and remembers the details for that
+ticket channel. The old form, `bc!hire <Discord ID> <nickname> <Roblox ID>` sent
+inside the ticket itself, still works and is saved for the channel it was sent in. When the ticket is done, HR runs `/hire` in the same
 channel with only `department`, `sheet_rank` and `rank`, and the rest is filled in.
 Typed `user`, `nickname` or `roblox_id` still win, and details sent about one person
 are never used for another.
@@ -187,8 +189,9 @@ are never used for another.
 - Only the bot set with `/config ticket_bot` is listened to. The same message from a
   person or any other bot is ignored. A broken `bc!hire` from the ticket bot gets a
   reply saying what was wrong
-- The ticket bot needs to be able to post in the ticket, and this bot needs to be
-  able to read it
+- Both bots need to see #the-techie-cave: the ticket bot posts there and this bot
+  reads it. A new-form line naming a channel this bot cannot see, or one in another
+  server, is refused with a reply and nothing is saved
 - Details are kept in `data/pendinghires.json` only until `/hire` uses them, the
   ticket channel is deleted, or 30 days pass
 

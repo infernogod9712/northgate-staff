@@ -1,10 +1,13 @@
 // botcomms.js
 // Messages from other NorthGate bots, prefixed bc! ("bot communication").
 //
-//   bc!hire <Discord ID> <nickname> <Roblox ID>
+//   bc!hire <ticket channel ID> <Discord ID> <nickname> <Roblox ID>   (new)
+//   bc!hire <Discord ID> <nickname> <Roblox ID>                       (old)
 //
-// The ticket bot sends this when a hiring ticket opens. The details are
-// remembered against that ticket channel, so when the ticket handler later runs
+// The ticket bot sends this when a hiring ticket opens. The new form is posted in
+// the bot communication channel and names the ticket; the old form was posted
+// inside the ticket itself, and is still accepted so the two bots can update at
+// different times. The details are remembered against that ticket channel, so when the ticket handler later runs
 // /hire in the same channel they only have to pick the department, sheet_rank and
 // rank. The nickname may have spaces in it: the first word is the Discord ID, the
 // last is the Roblox ID, and everything in between is the nickname.
@@ -58,7 +61,7 @@ function prune(store, now) {
 // "<Discord ID> <nickname> <Roblox ID>" -> { discordId, nickname, robloxId } or { error }.
 function parseHire(text) {
   const parts = String(text ?? '').trim().split(/\s+/).filter(Boolean);
-  const usage = 'send it as bc!hire <Discord ID> <nickname> <Roblox ID>';
+  const usage = 'send it as bc!hire <ticket channel ID> <Discord ID> <nickname> <Roblox ID>';
   if (parts.length < 3) return { error: `it needs a Discord ID, a nickname and a Roblox ID (${usage})` };
 
   const discordId = parts[0].replace(/^<@!?(\d+)>$/, '$1');
@@ -70,6 +73,30 @@ function parseHire(text) {
   const nickname = parts.slice(1, -1).join(' ');
   if (nickname.length > NICKNAME_MAX) return { error: `the nickname is longer than ${NICKNAME_MAX} characters` };
   return { discordId, nickname, robloxId };
+}
+
+// Either form of bc!hire. The new form starts with two IDs (the ticket channel,
+// then the person) and has at least four parts; anything else is read as the old
+// form. Returns { ticketChannelId?, discordId, nickname, robloxId } or { error }.
+function parseHireLine(text) {
+  const parts = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+  const isId = (part) => SNOWFLAKE.test(String(part ?? '').replace(/^<[@#]!?(\d+)>$/, '$1'));
+  if (parts.length >= 4 && isId(parts[0]) && isId(parts[1])) {
+    const ticketChannelId = parts[0].replace(/^<#(\d+)>$/, '$1');
+    const parsed = parseHire(parts.slice(1).join(' '));
+    return parsed.error ? parsed : { ticketChannelId, ...parsed };
+  }
+  return parseHire(text);
+}
+
+// The named ticket channel must be one this bot can see, in the same server as
+// the bc! message. Skipped when there is no client to ask (tests).
+async function ticketInGuild(message, channelId) {
+  if (typeof message.client?.channels?.fetch !== 'function') return true;
+  const channel = await message.client.channels.fetch(channelId).catch(() => null);
+  if (!channel) return false;
+  const guildId = channel.guildId ?? channel.guild?.id;
+  return !guildId || guildId === message.guild.id;
 }
 
 // Called for every message a bot sends. Returns { command } when it was a bc!
@@ -91,15 +118,21 @@ async function handleBotMessage(message, now = Date.now()) {
     return { command: command.slice(0, 30) || '(blank)' };
   }
 
-  const parsed = parseHire(rest.join(' '));
+  const parsed = parseHireLine(rest.join(' '));
   if (parsed.error) {
     await say(`❌ Could not read that bc!hire: ${parsed.error}. Nothing was saved.`);
     return { command };
   }
 
+  const { ticketChannelId, ...details } = parsed;
+  if (ticketChannelId && !(await ticketInGuild(message, ticketChannelId))) {
+    await say(`❌ Could not read that bc!hire: I cannot see a ticket channel ${ticketChannelId} in this server. Nothing was saved.`);
+    return { command };
+  }
+
   const store = readStore();
   prune(store, now);
-  store[message.channel.id] = { ...parsed, guildId: message.guild.id, at: now };
+  store[ticketChannelId || message.channel.id] = { ...details, guildId: message.guild.id, at: now };
   writeStore(store);
   await message.react('✅').catch(() => {});
   return { command };
@@ -121,4 +154,4 @@ function clearPendingHire(channelId) {
   return true;
 }
 
-module.exports = { handleBotMessage, parseHire, pendingHire, clearPendingHire, PREFIX, MAX_AGE };
+module.exports = { handleBotMessage, parseHire, parseHireLine, pendingHire, clearPendingHire, PREFIX, MAX_AGE };

@@ -30,6 +30,11 @@ const config = {
   hrPanel: {
     intervalSeconds: Number(process.env.HR_PANEL_INTERVAL) || 30,
   },
+  // Warnings and errors are copied to this channel (#bot-outputs in Beanz can o'
+  // beanz Bot Home). Set BOT_OUTPUT_CHANNEL_ID to another channel, or to an empty
+  // value to turn it off. A webhook URL (BOT_OUTPUT_WEBHOOK_URL) is a secret and is
+  // read straight from .env by handlers/botoutput.js, never from this file.
+  botOutputChannelId: process.env.BOT_OUTPUT_CHANNEL_ID ?? '1576239354710458428',
 };
 
 // Fail loudly at startup instead of with a confusing login error later.

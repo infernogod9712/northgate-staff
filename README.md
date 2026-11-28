@@ -259,6 +259,16 @@ role View Channel and take it away from everyone else.
   restarts the live bot. Run `npm run check` after pulling someone else's commit.
 - `credentials.json` and `assets/private/termination-template.png` are copied
   onto the Pi by hand, never through git.
+- Warnings and errors still print in the terminal, and are also copied to
+  #bot-outputs in Beanz can o' beanz Bot Home every 5 seconds
+  (`handlers/botoutput.js`). Repeated lines are grouped, tokens and keys are
+  replaced with `<REDACTED>`, long output is sent as a `.txt` file, and at most
+  10 messages go out a minute. Set `BOT_OUTPUT_CHANNEL_ID` in `.env` to use
+  another channel, or leave it empty (`BOT_OUTPUT_CHANNEL_ID=`) to turn it off.
+- Optional: put a channel webhook URL in `.env` as `BOT_OUTPUT_WEBHOOK_URL` and
+  output goes through the webhook instead, so it still gets out before the bot
+  has logged in and while it is crashing. The webhook URL is a secret: it goes in
+  `.env` only, never in `config.js`, a commit or a Discord message.
 
 ## Status
 

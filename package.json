@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "check": "node tools/check.js && node tools/check-hr.js"
+    "check": "node tools/check.js && node tools/check-hr.js && node tools/check-botoutput.js"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

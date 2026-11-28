@@ -14,6 +14,7 @@ const { registerEverywhere, registerInGuild } = require('./handlers/register');
 const { handleImpersonate } = require('./handlers/impersonate');
 const { isPing, replyPing } = require('./handlers/ping');
 const { isRestart, forceRestart } = require('./handlers/forcerestart');
+const { startBotOutput } = require('./handlers/botoutput');
 
 const client = new Client({
   intents: [
@@ -23,6 +24,10 @@ const client = new Client({
     GatewayIntentBits.MessageContent, // needed for bc!, n!ping and d!impersonate
   ],
 });
+
+// Copy warnings and errors to the bot output channel from here on (this also
+// covers the unhandled rejection and exception handlers at the bottom).
+startBotOutput(client, config.botOutputChannelId, 'NorthOperations OS');
 
 // Load every command file. Each one is wrapped so a single broken file cannot
 // stop the whole bot from starting.

@@ -165,7 +165,10 @@ function createHrPanel({
   function tick() {
     if (inFlight) return inFlight;
     inFlight = (async () => {
-      const targets = store.listGuildIds().filter((id) => store.getSettings(id).hrPanelChannel);
+      // The panel names staff and their ratings, so it stops updating in a Main
+      // that is cut off while the Vault is active.
+      const detached = (id) => typeof store.isDetachedGuild === 'function' && store.isDetachedGuild(id);
+      const targets = store.listGuildIds().filter((id) => store.getSettings(id).hrPanelChannel && !detached(id));
       if (!targets.length) return;
 
       await refresh();

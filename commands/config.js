@@ -4,6 +4,8 @@ const {
 } = require('../handlers/settings');
 const { isOwner, isPubliclyReadable } = require('../handlers/permissions');
 const { COLORS } = require('../handlers/embeds');
+const { vaultGuildId } = require('../config');
+const { isLaunched, isVaultGuild } = require('../handlers/vault');
 const { say } = require('../handlers/progress');
 
 // /config [options]
@@ -24,6 +26,12 @@ const { say } = require('../handlers/progress');
 //
 // hr_panel_channel is the exception: both servers get their own HR panel, so it is
 // accepted in either one, each server keeping its own.
+//
+// The Vault (NorthCore OS's backup server) can be set up ahead of an emergency:
+// run /config in the Vault and it accepts the main-server settings (hr_role,
+// log_channel, report_channel, ticket_bot, hr_panel_channel) without becoming
+// the main server. They are only used while NorthCore is running from the Vault.
+// While it is, server:main cannot be changed at all.
 
 // [option name, settings key, kind, label shown in the embed]
 const OPTIONS = [
@@ -116,6 +124,9 @@ module.exports = {
 
     // Server role first, so the settings in this same command are checked against it.
     const serverChoice = interaction.options.getString('server');
+    if (serverChoice === 'main' && isLaunched()) {
+      return interaction.editReply({ content: say.error('NorthGate Studios is running from the Vault, so the main server cannot be changed until NorthCore OS lands back on Main. Nothing was changed.') });
+    }
     if (serverChoice) {
       const before = getServers()[serverChoice];
       setServer(serverChoice, guildId);
@@ -126,6 +137,9 @@ module.exports = {
     }
 
     const roles = serverRoles(guildId);
+    // The Vault takes main-server settings ahead of time without being marked main.
+    const isVault = isVaultGuild(guildId, [vaultGuildId]);
+    if (isVault && !roles.includes('main')) roles.push('main');
     const current = getSettings(guildId);
     const patch = {};
 
@@ -178,7 +192,7 @@ module.exports = {
 
     const embed = new EmbedBuilder()
       .setColor(problem ? COLORS.infract : lines.length ? COLORS.promote : COLORS.info)
-      .setTitle(`Configuration - ${interaction.guild.name}`)
+      .setTitle(`Configuration - ${interaction.guild.name}${isVault ? ' (Vault)' : ''}`)
       .setDescription(lines.length ? lines.join('\n') : say.info('Nothing changed. Here is the current setup.'))
       .addFields(
         { name: 'Staff Hub', value: describe(servers.hub), inline: true },

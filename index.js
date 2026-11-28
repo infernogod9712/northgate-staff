@@ -15,6 +15,8 @@ const { handleImpersonate } = require('./handlers/impersonate');
 const { isPing, replyPing } = require('./handlers/ping');
 const { isRestart, forceRestart } = require('./handlers/forcerestart');
 const { startBotOutput } = require('./handlers/botoutput');
+const { getVaultState } = require('./handlers/vault');
+const { refuseDetachedInteraction, refuseDetachedMessage } = require('./handlers/detached');
 
 const client = new Client({
   intents: [
@@ -46,6 +48,8 @@ for (const file of fs.readdirSync(commandsPath).filter((f) => f.endsWith('.js'))
 client.once(Events.ClientReady, () => {
   console.log(`[NGS] Online as ${client.user.tag}`);
   console.log(`[NGS] Loaded ${client.commands.size} command(s) in ${client.guilds.cache.size} server(s)`);
+  const vault = getVaultState();
+  console.log(`[vault] starting in "${vault.mode}" mode${vault.mode === 'launch' ? ` (Main ${vault.mainGuildId} is cut off, the Vault ${vault.vaultGuildId} is main)` : ''}.`);
 
   // No !sc any more: the commands register themselves on every start.
   registerEverywhere(client).catch((e) => console.error('[commands] registration failed:', e.message));
@@ -78,6 +82,10 @@ client.once(Events.ClientReady, () => {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
+    // While NorthCore OS runs from the Vault, the original Main is treated as
+    // compromised: every command, button and form from it is refused.
+    if (await refuseDetachedInteraction(interaction)) return;
+
     if (interaction.isButton()) return void (await handleButton(interaction));
     if (interaction.isModalSubmit()) return void (await handleModal(interaction));
 
@@ -130,6 +138,9 @@ client.on(Events.MessageCreate, async (message) => {
     }
     return;
   }
+
+  // A Main cut off by the Vault: prefix commands are refused, nothing else is read.
+  if (await refuseDetachedMessage(message)) return;
 
   // d!forcerestart ops: restart this bot (owners only).
   if (isRestart(message.content)) {

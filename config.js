@@ -35,6 +35,14 @@ const config = {
   // value to turn it off. A webhook URL (BOT_OUTPUT_WEBHOOK_URL) is a secret and is
   // read straight from .env by handlers/botoutput.js, never from this file.
   botOutputChannelId: process.env.BOT_OUTPUT_CHANNEL_ID ?? '1576239354710458428',
+  // Bot communication (handlers/botcomms.js). NorthCore OS posts bc!vault and
+  // bc!hire in #bc-comms in Beanz can o' beanz Bot Home; only that bot, in that
+  // channel, is listened to for bc!vault.
+  northCoreBotId: process.env.NORTHCORE_BOT_ID || '1536279872127762492',
+  bcChannelId: process.env.BC_CHANNEL_ID ?? '1576318168413114418',
+  // NorthCore OS's Vault server. Lets /config set up the Vault's main-server
+  // settings ahead of an emergency, before NorthCore has ever sent bc!vault.
+  vaultGuildId: process.env.VAULT_GUILD_ID || '1573642456900309053',
 };
 
 // Fail loudly at startup instead of with a confusing login error later.

@@ -4,6 +4,8 @@
 
 const { MessageFlags } = require('discord.js');
 const { canManageHR, isBanned, BANNED_MESSAGE } = require('./permissions');
+const { getServers, getSettings } = require('./settings');
+const { isLaunched } = require('./vault');
 const { labelFor } = require('./departments');
 const { say } = require('./progress');
 
@@ -13,6 +15,14 @@ const { say } = require('./progress');
 // A banned person is told they are banned rather than told which role they are
 // missing, because the role is not the reason and handing them one would not
 // help.
+const VAULT_NOT_SET_UP = 'NorthGate Studios is running from the Vault, and the Vault is not set up for NorthOperations OS yet, so the HR role is not known there. A bot owner runs /config in the Vault (hr_role, log_channel, staff_report_channel). Until then only Staff Leadership in the staff hub can use HR commands.';
+
+// Launched, but the Vault has no HR role saved. Never falls back to Main.
+function vaultNotSetUp() {
+  if (!isLaunched()) return false;
+  return !getSettings(getServers().main).hrRole;
+}
+
 async function startHrCommand(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   if (isBanned(interaction.user.id)) {
@@ -20,6 +30,12 @@ async function startHrCommand(interaction) {
     return false;
   }
   if (await canManageHR(interaction.member)) return true;
+  // In Vault mode the HR role is read from the Vault. If nobody has set the Vault
+  // up yet, say that, instead of telling HR they lack a role they clearly have.
+  if (vaultNotSetUp()) {
+    await interaction.editReply({ content: say.error(VAULT_NOT_SET_UP) });
+    return false;
+  }
   await interaction.editReply({ content: say.error('You need the HR role, Staff Leadership, or Administrator to use this.') });
   return false;
 }
@@ -48,4 +64,4 @@ function explain(err, who) {
   }
 }
 
-module.exports = { startHrCommand, explain };
+module.exports = { startHrCommand, explain, vaultNotSetUp, VAULT_NOT_SET_UP };

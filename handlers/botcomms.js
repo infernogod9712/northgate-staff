@@ -3,6 +3,16 @@
 //
 //   bc!hire <ticket channel ID> <Discord ID> <nickname> <Roblox ID>   (new)
 //   bc!hire <Discord ID> <nickname> <Roblox ID>                       (old)
+//   bc!vault <main|test|launch> <Main ID> <Vault ID> <unix millis>
+//
+// bc!vault tells this bot which server NorthCore OS is running in (see
+// handlers/vault.js). It is only accepted from NorthCore OS itself
+// (config.northCoreBotId), and only in #bc-comms (config.bcChannelId), a channel
+// in Beanz can o' beanz Bot Home that a takeover of Main cannot reach.
+//
+// bc!hire now arrives in #bc-comms too. There it must name the ticket, and the
+// ticket must be in the main server as things stand right now (the Vault while
+// the Vault is active). The old form inside a ticket still works.
 //
 // The ticket bot sends this when a hiring ticket opens. The new form is posted in
 // the bot communication channel and names the ticket; the old form was posted
@@ -22,7 +32,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { getSettings } = require('./settings');
+const config = require('../config');
+const { getSettings, getServers, isDetachedGuild } = require('./settings');
+const vault = require('./vault');
 
 const DATA_DIR = process.env.NGS_DATA_DIR || path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'pendinghires.json');
@@ -89,14 +101,32 @@ function parseHireLine(text) {
   return parseHire(text);
 }
 
-// The named ticket channel must be one this bot can see, in the same server as
-// the bc! message. Skipped when there is no client to ask (tests).
-async function ticketInGuild(message, channelId) {
+// The named ticket channel must be one this bot can see, in the expected server:
+// the bc! message's own server, or (for a line in #bc-comms) the main server as
+// things stand right now. Skipped when there is no client to ask (tests).
+async function ticketInGuild(message, channelId, expectedGuildId) {
   if (typeof message.client?.channels?.fetch !== 'function') return true;
   const channel = await message.client.channels.fetch(channelId).catch(() => null);
   if (!channel) return false;
   const guildId = channel.guildId ?? channel.guild?.id;
-  return !guildId || guildId === message.guild.id;
+  return !guildId || guildId === expectedGuildId;
+}
+
+// bc!vault from NorthCore OS in #bc-comms.
+async function handleVaultLine(message, text, say) {
+  const parsed = vault.parseVaultLine(text);
+  if (parsed.error) {
+    await say(`❌ Could not read that bc!vault: ${parsed.error}. Nothing was changed.`);
+    return;
+  }
+  const result = vault.applyVaultState(parsed);
+  if (result === 'stale') {
+    console.warn(`[bc] ignored a bc!vault ${parsed.mode} older than the state already applied.`);
+    return;
+  }
+  if (result === 'same') return; // NorthCore repeats its state on every start
+  console.log(`[bc] vault mode is now "${parsed.mode}" (Main ${parsed.mainGuildId}, Vault ${parsed.vaultGuildId}).`);
+  await message.react('✅').catch(() => {});
 }
 
 // Called for every message a bot sends. Returns { command } when it was a bc!
@@ -105,13 +135,31 @@ async function ticketInGuild(message, channelId) {
 async function handleBotMessage(message, now = Date.now()) {
   const content = String(message.content ?? '').trim();
   if (!message.guild || !content.toLowerCase().startsWith(PREFIX)) return null;
+  // A Main cut off by the Vault is not listened to at all.
+  if (isDetachedGuild(message.guild.id)) return null;
 
-  const trusted = getSettings(message.guild.id).ticketBot;
-  if (!trusted || message.author?.id !== trusted) return null;
+  const inBcChannel = !!config.bcChannelId && message.channel?.id === config.bcChannelId;
+  const fromNorthCore = !!config.northCoreBotId && message.author?.id === config.northCoreBotId;
+  // The ticket bot saved with /config, here or (for #bc-comms) in the main server.
+  const savedTicketBot = getSettings(message.guild.id).ticketBot
+    || (inBcChannel ? getSettings(getServers().main).ticketBot : null);
+  const trusted = (inBcChannel && fromNorthCore) || (!!savedTicketBot && message.author?.id === savedTicketBot);
+  if (!trusted) return null;
 
   const say = (text) => message.reply({ content: text, allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
   const [word = '', ...rest] = content.slice(PREFIX.length).trim().split(/\s+/);
   const command = word.toLowerCase();
+
+  if (command === 'vault') {
+    // Only NorthCore OS, only in #bc-comms. A saved ticket bot posting in a ticket
+    // cannot switch the Vault.
+    if (!(inBcChannel && fromNorthCore)) {
+      await say('❌ bc!vault is only accepted from NorthCore OS in the bot communication channel. Nothing was changed.');
+      return { command };
+    }
+    await handleVaultLine(message, rest.join(' '), say);
+    return { command };
+  }
 
   if (command !== 'hire') {
     await say(`❌ I do not know the bot command \`bc!${command.slice(0, 30)}\`. Nothing was saved.`);
@@ -125,14 +173,22 @@ async function handleBotMessage(message, now = Date.now()) {
   }
 
   const { ticketChannelId, ...details } = parsed;
-  if (ticketChannelId && !(await ticketInGuild(message, ticketChannelId))) {
-    await say(`❌ Could not read that bc!hire: I cannot see a ticket channel ${ticketChannelId} in this server. Nothing was saved.`);
+  if (inBcChannel && !ticketChannelId) {
+    await say('❌ Could not read that bc!hire: in this channel it has to name the ticket first (bc!hire <ticket channel ID> <Discord ID> <nickname> <Roblox ID>). Nothing was saved.');
+    return { command };
+  }
+  // In #bc-comms the ticket lives in the main server (the Vault while it is
+  // active); anywhere else it must be in the same server as the message.
+  const ticketGuildId = inBcChannel ? getServers().main : message.guild.id;
+  if (ticketChannelId && (!ticketGuildId || !(await ticketInGuild(message, ticketChannelId, ticketGuildId)))) {
+    const where = inBcChannel ? 'the main server' : 'this server';
+    await say(`❌ Could not read that bc!hire: I cannot see a ticket channel ${ticketChannelId} in ${where}. Nothing was saved.`);
     return { command };
   }
 
   const store = readStore();
   prune(store, now);
-  store[ticketChannelId || message.channel.id] = { ...details, guildId: message.guild.id, at: now };
+  store[ticketChannelId || message.channel.id] = { ...details, guildId: ticketGuildId, at: now };
   writeStore(store);
   await message.react('✅').catch(() => {});
   return { command };

@@ -22,6 +22,7 @@
 // One server may be both main and hub. That is how a single test server works.
 const fs = require('fs');
 const path = require('path');
+const vault = require('./vault');
 
 // Tests point NGS_DATA_DIR at a scratch folder so they never touch the real
 // settings file.
@@ -111,13 +112,31 @@ function updateSettings(guildId, patch) {
   return all.guilds[guildId];
 }
 
+// The servers as everything else should see them. While NorthCore OS is in
+// Vault mode (handlers/vault.js) the Vault stands in for main, so every main
+// setting (HR role, log channel, staff report channel, ticket bot) is read from
+// the Vault and nothing is ever read from the compromised Main. The file itself
+// is not changed, so landing puts everything straight back.
 function getServers() {
-  return { ...readAll().servers };
+  const servers = { ...readAll().servers };
+  const v = vault.getVaultState();
+  if (vault.isLaunched()) servers.main = v.vaultGuildId;
+  return servers;
+}
+
+// True for a server that is cut off right now: the original Main while launched.
+function isDetachedGuild(guildId) {
+  if (!guildId) return false;
+  const { main, hub } = readAll().servers;
+  return vault.detachedGuildIds(main, hub).includes(guildId);
 }
 
 // role is 'main' or 'hub'.
 function setServer(role, guildId) {
   if (role !== 'main' && role !== 'hub') throw new Error(`unknown server role: ${role}`);
+  // While launched the Vault is main by NorthCore's word, not by this file, and
+  // nobody may re-point main until NorthCore lands.
+  if (role === 'main' && vault.isLaunched()) throw new Error('main cannot be changed while the Vault is active');
   const all = readAll();
   all.servers[role] = guildId;
   writeAll(all);
@@ -126,7 +145,7 @@ function setServer(role, guildId) {
 
 // What this server is for: ['main'], ['hub'], ['main', 'hub'] or [].
 function serverRoles(guildId) {
-  const { main, hub } = readAll().servers;
+  const { main, hub } = getServers();
   const roles = [];
   if (main === guildId) roles.push('main');
   if (hub === guildId) roles.push('hub');
@@ -167,7 +186,7 @@ function hubSettings(fallbackGuildId) {
 }
 
 function mainSettings(fallbackGuildId) {
-  const { servers } = readAll();
+  const servers = getServers();
   warnIfUnmarked(servers);
   if (servers.main) return getSettings(servers.main);
   return fallbackGuildId ? getSettings(fallbackGuildId) : {};
@@ -198,6 +217,7 @@ module.exports = {
   getServers,
   setServer,
   serverRoles,
+  isDetachedGuild,
   hubSettings,
   mainSettings,
   findReportForum,

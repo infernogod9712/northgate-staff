@@ -219,6 +219,31 @@ the real one.
 The forum is locked with Discord channel permissions, not by the bot. Give the HR
 role View Channel and take it away from everyone else.
 
+## Vault mode (following NorthCore OS)
+
+NorthCore OS can move NorthGate Studios to its backup server, the Vault, when Main is taken over (`d!launch`). This bot follows it, so a takeover of Main cannot reach HR.
+
+NorthCore posts `bc!vault <main|test|launch> <Main ID> <Vault ID> <time>` in #bc-comms in Beanz can o' beanz Bot Home on every switch and every time it starts. Only NorthCore OS (`NORTHCORE_BOT_ID`, default `1536279872127762492`) is listened to, and only in that channel (`BC_CHANNEL_ID`, default `1576318168413114418`). A line older than the last one applied is ignored. The state is kept in `data/vault-state.json` (gitignored), so a restart remembers it.
+
+| Mode | What this bot does |
+| --- | --- |
+| `main` | Normal. |
+| `test` (`d!launch test`) | Nothing changes. Practice runs never block anyone. |
+| `launch` (`d!launch`) | The Vault becomes the main server for every main-server setting (HR role, log channel, report panel channel, ticket bot). Every command, button and prefix command from the original Main gets the "security protocol is active" notice. Nothing in the original Main is trusted: not its Administrators and not its HR role, even for commands run in the staff hub. The HR panel stops updating there. `/config server:main` is refused until NorthCore lands. |
+
+When NorthCore lands (`bc!vault main`), everything goes back to how it was. Nothing in `data/settings.json` is changed by a switch.
+
+`bc!hire` now also arrives in #bc-comms. There it must name the ticket, and the ticket must be in the main server as things stand (the Vault while launched).
+
+### One-time setup, before an emergency
+
+1. Invite NorthOperations OS to the Vault server with the same permissions it has in Main: View Channels, Send Messages, Embed Links, Read Message History, Manage Roles, Manage Nicknames.
+2. In the Vault, drag the NorthOperations OS role above every rank role it gives out with `/hire`, `/promote` and `/demote`.
+3. Run `/config` in the Vault as a bot owner: `hr_role`, `log_channel`, `report_channel` (and `hr_panel_channel` if wanted). The Vault (`VAULT_GUILD_ID`, default `1573642456900309053`) accepts these without being marked as the main server; they are only used while NorthCore runs from the Vault.
+4. Run `/reportembed` in the Vault's report channel so members there have the staff report button.
+
+Until the Vault is set up, HR commands during a launch say so plainly, and only Staff Leadership in the staff hub can use them. The bot never falls back to the compromised Main.
+
 ## Files
 
 | File | What it does |

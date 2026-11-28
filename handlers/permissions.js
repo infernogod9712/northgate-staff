@@ -7,9 +7,13 @@
 //   canManageHR    - canManageStaff, or the HR role in the MAIN server. Runs the
 //                    HR commands that edit the roster.
 //   isBanned       - a hard block that beats every role, including Administrator.
+//
+// While NorthCore OS is in Vault mode nothing in the original Main counts: not
+// its Administrators and not its HR role. "Main" means the Vault then (see
+// settings.js getServers), so the HR role is read from the Vault's own settings.
 const { PermissionFlagsBits } = require('discord.js');
 const { ownerIds } = require('../config');
-const { getServers, getSettings } = require('./settings');
+const { getServers, getSettings, isDetachedGuild } = require('./settings');
 
 // People who may not use the HR commands, whatever roles they hold. This is
 // checked before anything else, so giving them the HR role, Staff Leadership or
@@ -43,6 +47,9 @@ async function canManageStaff(member) {
   if (!member) return false;
   // Before the Administrator check on purpose, so a ban cannot be out-ranked.
   if (isBanned(member.id)) return false;
+  // A taken-over Main must not be able to hand out HR access: its admins and
+  // roles count for nothing while the Vault is active.
+  if (isDetachedGuild(member.guild?.id)) return false;
   if (isAdmin(member)) return true;
 
   const { hub } = getServers();
@@ -90,6 +97,7 @@ function isPubliclyReadable(channel) {
 async function canManageHR(member) {
   if (!member) return false;
   if (isBanned(member.id)) return false;
+  if (isDetachedGuild(member.guild?.id)) return false;
   if (await canManageStaff(member)) return true;
 
   const { main } = getServers();

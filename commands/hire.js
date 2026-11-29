@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, SlashCommandBuilder } = require('discord.js');
 const { startHrCommand, explain } = require('../handlers/hrcommand');
 const { getWriter, formatDate } = require('../handlers/rosterWriter');
 const { byValue, hiringChoices } = require('../handlers/departments');
@@ -6,6 +6,56 @@ const { welcomeEmbed, dm } = require('../handlers/hrnotices');
 const { pendingHire, clearPendingHire } = require('../handlers/botcomms');
 const { getNewHireManager } = require('../handlers/newhires');
 const { say, createInteractionProgress, withProgress, ProgressFailure } = require('../handlers/progress');
+const { getSettings } = require('../handlers/settings');
+
+async function testTicketStatus(interaction) {
+  const channel = interaction.channel;
+  if (/(?:^|\s)test:1(?:\s|$)/.test(channel?.topic || '')) return 'test';
+  if (!/^hiring-\d+(?:-|$)/i.test(channel?.name || '')) return 'regular';
+
+  const ticketBot = getSettings(interaction.guild.id).ticketBot;
+  if (!ticketBot || !channel.messages?.fetch) return 'unknown';
+  try {
+    const messages = await channel.messages.fetch({ after: channel.id, limit: 10 });
+    const testMessage = messages.find((message) => message.author.id === ticketBot &&
+      message.embeds?.some((embed) => embed.description?.includes('Developer test ticket.')));
+    return testMessage ? 'test' : 'regular';
+  } catch (error) {
+    console.error('[hire] could not check the ticket for an earlier test marker:', error);
+    return 'unknown';
+  }
+}
+
+async function confirmTestHire(interaction, status) {
+  const confirmId = `test_hire_confirm_${interaction.id}`;
+  const cancelId = `test_hire_cancel_${interaction.id}`;
+  const message = await interaction.editReply({
+    content: say.warn(`${status === 'test' ? 'This is a test ticket' : 'The bot could not verify whether this is a test ticket'}, but this hire will edit the official spreadsheet and perform the normal hiring actions. Confirm to proceed or cancel to leave everything unchanged.`),
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(confirmId).setLabel('Confirm').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(cancelId).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+    )],
+  });
+  let answer;
+  try {
+    answer = await message.awaitMessageComponent({
+      componentType: ComponentType.Button,
+      filter: (button) => button.user.id === interaction.user.id && [confirmId, cancelId].includes(button.customId),
+      time: 60_000,
+    });
+  } catch (error) {
+    if (error.code !== 'InteractionCollectorError') throw error;
+    await interaction.editReply({ content: say.warn('Confirmation expired. Nothing was changed.'), components: [] });
+    return false;
+  }
+  await answer.deferUpdate();
+  if (answer.customId === cancelId) {
+    await interaction.editReply({ content: say.info('Hire cancelled. Nothing was changed.'), components: [] });
+    return false;
+  }
+  await interaction.editReply({ content: say.info('Confirmation received. Starting the hire.'), components: [] });
+  return true;
+}
 
 // /hire [department] [sheet_rank] [rank] [user] [roblox_id] [nickname]
 // Adds the person to the bottom of their department on the Official Staff Roster
@@ -97,6 +147,11 @@ module.exports = {
     // is often a rank tag or a joke, and the roster wants the name that follows the
     // person across the whole community.
     const nickname = (interaction.options.getString('nickname') || ticket?.nickname || target.username).trim();
+
+    const testStatus = await testTicketStatus(interaction);
+    if (testStatus !== 'regular') {
+      if (!(await confirmTestHire(interaction, testStatus))) return;
+    }
 
     const progress = createInteractionProgress(interaction, `Hiring ${target.username}`, [
       `Add them to **${department.label}** on the roster`,

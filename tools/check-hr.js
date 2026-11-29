@@ -1203,6 +1203,86 @@ const payloadText = (p) => `${p.content || ''} ${JSON.stringify((p.embeds || [])
     return /Used the ticket bot's details/.test(said(i)) || said(i);
   });
 
+  for (const decision of ['confirm', 'cancel', 'timeout']) {
+    await check(`test ticket /hire ${decision} gates spreadsheet changes`, async () => {
+      const w = ticketWorld();
+      const { newbieMember, rank } = hireSetup(w);
+      await handleBotMessage(botMessage(w, { content: `bc!hire ${ID.NEW} Ticket Name 424242` }));
+      const ticket = fakeChannel(w.client, TICKET);
+      ticket.topic = `owner:${ID.NEW} claimed:${w.hrUser.id} test:1`;
+      const i = fakeInteraction({
+        client: w.client, guild: w.main, member: w.hrMember, user: w.hrUser,
+        options: { department: 'development', sheet_rank: 'Developer', rank }, channel: ticket,
+      });
+      i.id = 'interaction123';
+      const before = w.sheet.snapshot();
+      let asked = false;
+      let acknowledged = false;
+      i.editReply = async (payload) => {
+        i.replies.push(payload);
+        if (!payload.components?.length) return;
+        asked = /official spreadsheet/i.test(payload.content);
+        return {
+          async awaitMessageComponent(options) {
+            if (w.sheet.snapshot() !== before || newbieMember.roles.added.length) throw new Error('Changed before confirmation');
+            if (options.filter({ user: { id: 'someone-else' }, customId: 'test_hire_confirm_interaction123' })) throw new Error('Another user could confirm');
+            if (!options.filter({ user: w.hrUser, customId: 'test_hire_confirm_interaction123' })) throw new Error('Invoker cannot confirm');
+            if (decision === 'timeout') throw Object.assign(new Error('time'), { code: 'InteractionCollectorError' });
+            return { customId: `test_hire_${decision}_interaction123`, async deferUpdate() { acknowledged = true; } };
+          },
+        };
+      };
+      await cmd('hire').execute(i);
+      if (!asked) return 'no spreadsheet warning';
+      if (decision === 'confirm') {
+        if (!acknowledged || !w.sheet.rowsFor(OFFICIAL, ID.NEW).length) return `confirmed hire failed: ${said(i)}`;
+        if (pendingHire(TICKET) !== null) return 'confirmed hire did not clear pending details';
+      } else {
+        if (w.sheet.snapshot() !== before || newbieMember.roles.added.length) return 'changed despite cancellation or timeout';
+        if (!pendingHire(TICKET)) return 'lost pending details';
+        if (!/Nothing was changed/.test(said(i))) return `no cancellation message: ${said(i)}`;
+      }
+      return true;
+    });
+  }
+
+  for (const status of ['legacy-test', 'ordinary', 'unknown']) {
+    await check(`hiring ticket ${status} is checked before /hire`, async () => {
+      const w = ticketWorld();
+      const { rank } = hireSetup(w);
+      await handleBotMessage(botMessage(w, { content: `bc!hire ${ID.NEW} Ticket Name 424242` }));
+      const ticket = fakeChannel(w.client, TICKET);
+      ticket.name = 'hiring-1';
+      ticket.topic = `owner:${ID.NEW}`;
+      if (status !== 'unknown') ticket.messages = {
+        fetch: async () => ({
+          find: (predicate) => [{
+            author: { id: TICKET_BOT },
+            embeds: [{ description: status === 'legacy-test' ? '🧪 **Developer test ticket.**' : 'A new hiring application.' }],
+          }].find(predicate),
+        }),
+      };
+      const i = fakeInteraction({
+        client: w.client, guild: w.main, member: w.hrMember, user: w.hrUser,
+        options: { department: 'development', sheet_rank: 'Developer', rank }, channel: ticket,
+      });
+      i.id = 'legacy123';
+      let asked = false;
+      i.editReply = async (payload) => {
+        i.replies.push(payload);
+        if (!payload.components?.length) return;
+        asked = true;
+        return { async awaitMessageComponent() {
+          return { customId: 'test_hire_cancel_legacy123', async deferUpdate() {} };
+        } };
+      };
+      await cmd('hire').execute(i);
+      if (status === 'ordinary') return (!asked && w.sheet.rowsFor(OFFICIAL, ID.NEW).length > 0) || 'ordinary hire was blocked';
+      if (!asked || w.sheet.rowsFor(OFFICIAL, ID.NEW).length) return 'confirmation was bypassed';
+      return true;
+    });
+  }
+
   await check('typed options still win over the ticket details', async () => {
     const w = ticketWorld();
     const { newbie, rank } = hireSetup(w);

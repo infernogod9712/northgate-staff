@@ -186,6 +186,11 @@ channel with only `department`, `sheet_rank` and `rank`, and the rest is filled 
 Typed `user`, `nickname` or `roblox_id` still win, and details sent about one person
 are never used for another.
 
+- In a developer test ticket marked `test:1` in its topic, `/hire` requires
+  confirmation before changing the official spreadsheet or assigning roles.
+  Earlier test tickets are identified by their ticket-bot message; if their
+  status cannot be checked, confirmation is required as a precaution.
+  Cancelling or letting the confirmation expire changes nothing.
 - Only the bot set with `/config ticket_bot` is listened to. The same message from a
   person or any other bot is ignored. A broken `bc!hire` from the ticket bot gets a
   reply saying what was wrong

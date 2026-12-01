@@ -722,6 +722,18 @@ function world() {
     return n === 1 || `logged ${n} times`;
   });
 
+  await check('one failed read that recovers is not logged', async () => {
+    const p = panelWorld();
+    p.reader.fail = 'Google Sheets returned HTTP 500';
+    await p.panel.tick();
+    p.reader.fail = null;
+    await p.panel.tick();
+    p.reader.fail = 'Google Sheets returned HTTP 500';
+    await p.panel.tick();
+    const n = p.warnings.filter((m) => /could not read the roster/.test(m)).length;
+    return n === 0 || `logged ${n} times`;
+  });
+
   await check('two updates running at once do not post two panels', async () => {
     const p = panelWorld();
     await Promise.all([p.panel.tick(), p.panel.tick()]);

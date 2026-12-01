@@ -114,15 +114,21 @@ function createHrPanel({
     log.warn(`[hrpanel] ${message}`);
   };
 
+  // Google throws the odd HTTP 500 and the next read works fine, so only
+  // warn once it has failed 3 reads in a row (about 90 seconds).
+  let failsInARow = 0;
+
   async function refresh() {
     try {
       const columns = await reader.readRoster();
       data = { summary: summarize(columns), syncedAt: now() };
       error = null;
+      failsInARow = 0;
       warned.delete('read');
     } catch (err) {
       error = err.message;
-      warnOnce('read', `could not read the roster: ${err.message}`);
+      failsInARow++;
+      if (failsInARow >= 3) warnOnce('read', `could not read the roster: ${err.message}`);
     }
     return { data, error };
   }

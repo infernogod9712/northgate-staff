@@ -9,7 +9,7 @@ const { startLeaveChecks } = require('./handlers/leave');
 const { startNewHireChecks } = require('./handlers/newhires');
 const { logCommand, formatOptions } = require('./handlers/commandlog');
 const { say } = require('./handlers/progress');
-const { handleBotMessage, clearPendingHire } = require('./handlers/botcomms');
+const { handleBotMessage, clearPendingHire, catchUpHires } = require('./handlers/botcomms');
 const { registerEverywhere, registerInGuild } = require('./handlers/register');
 const { handleImpersonate } = require('./handlers/impersonate');
 const { isPing, replyPing } = require('./handlers/ping');
@@ -53,6 +53,11 @@ client.once(Events.ClientReady, () => {
 
   // No !sc any more: the commands register themselves on every start.
   registerEverywhere(client).catch((e) => console.error('[commands] registration failed:', e.message));
+
+  // Pick up any bc!hire sent while this bot was offline.
+  catchUpHires(client)
+    .then((n) => { if (n) console.log(`[bc] read ${n} bc!hire line(s) sent while I was offline.`); })
+    .catch((e) => console.error('[bc] could not catch up on bc!hire lines:', e.message));
 
   // On the Pi, watch GitHub and pull new commits automatically. Logs out cleanly
   // first so pm2 restarts the process on the fresh code.

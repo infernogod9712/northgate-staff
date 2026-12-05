@@ -114,7 +114,7 @@ module.exports = {
       return interaction.editReply({
         content: say.error(pending
           ? `The ticket bot sent a Discord ID (${pending.discordId}) that I cannot find. Pick the \`user\`. Nothing was changed.`
-          : 'Pick the `user` to hire. In a hiring ticket this is filled in from the ticket bot\'s bc!hire, but there is none in this channel. Nothing was changed.'),
+          : 'Pick the `user` to hire. In a hiring ticket this comes from the bc!hire NorthCore posts in #bc-comms, but I have none saved for this ticket. Fill in `user`, `nickname` and `roblox_id` yourself. Nothing was changed.'),
       });
     }
     if (target.bot) return interaction.editReply({ content: say.error('Bots cannot be put on the staff roster.') });

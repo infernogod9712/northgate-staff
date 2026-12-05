@@ -132,7 +132,7 @@ async function handleVaultLine(message, text, say) {
 // Called for every message a bot sends. Returns { command } when it was a bc!
 // message from the trusted ticket bot (handled, even if it was malformed), or
 // null when it is none of this file's business.
-async function handleBotMessage(message, now = Date.now()) {
+async function handleBotMessage(message, now = Date.now(), { quiet = false } = {}) {
   const content = String(message.content ?? '').trim();
   if (!message.guild || !content.toLowerCase().startsWith(PREFIX)) return null;
   // A Main cut off by the Vault is not listened to at all.
@@ -146,7 +146,9 @@ async function handleBotMessage(message, now = Date.now()) {
   const trusted = (inBcChannel && fromNorthCore) || (!!savedTicketBot && message.author?.id === savedTicketBot);
   if (!trusted) return null;
 
-  const say = (text) => message.reply({ content: text, allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
+  const say = quiet
+    ? async () => {}
+    : (text) => message.reply({ content: text, allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
   const [word = '', ...rest] = content.slice(PREFIX.length).trim().split(/\s+/);
   const command = word.toLowerCase();
 
@@ -210,4 +212,24 @@ function clearPendingHire(channelId) {
   return true;
 }
 
-module.exports = { handleBotMessage, parseHire, parseHireLine, pendingHire, clearPendingHire, PREFIX, MAX_AGE };
+// A bc!hire posted while this bot is offline or restarting is never seen, so on
+// start it reads the recent ones in #bc-comms it hasn't put a ✅ on yet. Quiet,
+// so a line for a ticket that's gone doesn't get an error reply every restart.
+async function catchUpHires(client) {
+  if (!config.bcChannelId) return 0;
+  const channel = await client.channels.fetch(config.bcChannelId).catch(() => null);
+  if (!channel?.messages?.fetch) return 0;
+  const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+  if (!recent) return 0;
+  let caught = 0;
+  for (const message of [...recent.values()].reverse()) {
+    if (!/^bc!hire\s/i.test(String(message.content ?? '').trim())) continue;
+    if (Date.now() - message.createdTimestamp > MAX_AGE) continue;
+    if (message.reactions?.cache?.get('✅')?.me) continue;
+    const handled = await handleBotMessage(message, Date.now(), { quiet: true });
+    if (handled) caught++;
+  }
+  return caught;
+}
+
+module.exports = { handleBotMessage, catchUpHires, parseHire, parseHireLine, pendingHire, clearPendingHire, PREFIX, MAX_AGE };

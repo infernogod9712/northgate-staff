@@ -1164,6 +1164,46 @@ const payloadText = (p) => `${p.content || ''} ${JSON.stringify((p.embeds || [])
     return [missing, foreign].every((m) => /cannot see a ticket channel/.test(m.replies[0]?.content ?? '')) || 'no reason given';
   });
 
+  await check('on start it catches up on bc!hire lines it missed, skips ones it already ✅d, and stays quiet', async () => {
+    const { catchUpHires } = require(path.join(ROOT, 'handlers', 'botcomms'));
+    const botConfig = require(path.join(ROOT, 'config'));
+    const saved = [botConfig.bcChannelId, botConfig.northCoreBotId];
+    try {
+      const w = ticketWorld();
+      botConfig.bcChannelId = BOT_COMMS;
+      botConfig.northCoreBotId = TICKET_BOT;
+      const ticket = fakeChannel(w.client, TICKET);
+      ticket.guildId = MAIN;
+      const line = (content, done = false, ageDays = 0) => {
+        const m = botMessage(w, { content, channelId: BOT_COMMS, client: w.client });
+        m.createdTimestamp = Date.now() - ageDays * 86_400_000;
+        m.reactions = Object.assign([], { cache: new Map(done ? [['✅', { me: true }]] : []) });
+        return m;
+      };
+      const missed = line(`bc!hire ${TICKET} ${ID.NEW} Newbie 12345`);
+      const done = line(`bc!hire ${TICKET} ${ID.NEW} Already 1`, true);
+      const gone = line(`bc!hire 600000000000000099 ${ID.NEW} Gone 1`);
+      const old = line(`bc!hire ${TICKET} ${ID.NEW} Ancient 1`, false, 40);
+      const vaultLine = line('bc!vault main 1 2 3');
+      const all = [missed, done, gone, old, vaultLine];
+      const fakeClient = {
+        channels: {
+          fetch: async (id) => (id === BOT_COMMS
+            ? { messages: { fetch: async () => new Map(all.map((m, n) => [String(n), m]).reverse()) } }
+            : w.client.channels.fetch(id)),
+        },
+      };
+      for (const m of all) m.client = fakeClient;
+      const caught = await catchUpHires(fakeClient);
+      const entry = pendingHire(TICKET);
+      if (entry?.nickname !== 'Newbie') return `saved ${JSON.stringify(entry)}`;
+      if (all.some((m) => m.replies.length)) return 'replied during catch-up';
+      return caught === 2 || `caught ${caught}`;
+    } finally {
+      [botConfig.bcChannelId, botConfig.northCoreBotId] = saved;
+    }
+  });
+
   await check('bc!hire from a person, or from any other bot, is ignored', async () => {
     const w = ticketWorld();
     const human = botMessage(w, { authorId: '700000000000000099', bot: false, content: `bc!hire ${ID.NEW} Faker 1` });

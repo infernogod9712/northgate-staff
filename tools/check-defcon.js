@@ -19,8 +19,10 @@ function check(label, fn) {
 const same = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
 check('a bc!defcon line is read: level or off, plus the time', () => {
-  same(defcon.parseDefconLine('3 1767000000000'), { level: 3, at: 1767000000000 });
-  same(defcon.parseDefconLine('off 1767000000001'), { level: null, at: 1767000000001 });
+  same(defcon.parseDefconLine('3 1767000000000'), { level: 3, at: 1767000000000, staff: null });
+  same(defcon.parseDefconLine('3 1767000000000 staff,frontier'), { level: 3, at: 1767000000000, staff: true });
+  same(defcon.parseDefconLine('3 1767000000000 frontier'), { level: 3, at: 1767000000000, staff: false });
+  same(defcon.parseDefconLine('off 1767000000001 none'), { level: null, at: 1767000000001, staff: false });
   same(Boolean(defcon.parseDefconLine('9 1767000000000').error), true);
   same(Boolean(defcon.parseDefconLine('3').error), true);
 });
@@ -40,6 +42,15 @@ check('an older line (replayed on startup) never undoes a newer one', () => {
   defcon.applyDefcon({ level: 1, at: 40 });
   same(defcon.applyDefcon({ level: null, at: 35 }), false);
   same(defcon.pausedLevel(), 1);
+});
+
+check('the picker decides: staff in the bots word pauses, leaving it out does not', () => {
+  defcon.applyDefcon({ level: 3, at: 50, staff: false });
+  same(defcon.pausedLevel(), null);
+  defcon.applyDefcon({ level: 3, at: 60, staff: true });
+  same(defcon.pausedLevel(), 3);
+  defcon.applyDefcon({ level: null, at: 70, staff: false });
+  same(defcon.pausedLevel(), null);
 });
 
 console.log(failed ? `\n  ${failed} DEFCON CHECK(S) FAILED` : '\n  ALL DEFCON CHECKS PASSED');

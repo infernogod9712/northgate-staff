@@ -4,6 +4,7 @@
 //   bc!hire <ticket channel ID> <Discord ID> <nickname> <Roblox ID>   (new)
 //   bc!hire <Discord ID> <nickname> <Roblox ID>                       (old)
 //   bc!vault <main|test|launch> <Main ID> <Vault ID> <unix millis>
+//   bc!defcon <1-6|off> <unix millis>   (DEFCON 3 or stronger pauses commands, handlers/defcon.js)
 //
 // bc!vault tells this bot which server NorthCore OS is running in (see
 // handlers/vault.js). It is only accepted from NorthCore OS itself
@@ -38,6 +39,8 @@ const vault = require('./vault');
 
 const DATA_DIR = process.env.NGS_DATA_DIR || path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'pendinghires.json');
+
+const defcon = require('./defcon');
 
 const PREFIX = 'bc!';
 const MAX_AGE = 30 * 86_400_000;
@@ -163,6 +166,23 @@ async function handleBotMessage(message, now = Date.now(), { quiet = false } = {
     return { command };
   }
 
+  if (command === 'defcon') {
+    if (!(inBcChannel && fromNorthCore)) {
+      await say('❌ bc!defcon is only accepted from NorthCore OS in the bot communication channel. Nothing was changed.');
+      return { command };
+    }
+    const parsed = defcon.parseDefconLine(rest.join(' '));
+    if (parsed.error) {
+      await say(`❌ Could not read that bc!defcon: ${parsed.error}. Nothing was changed.`);
+      return { command };
+    }
+    if (defcon.applyDefcon(parsed)) {
+      console.log(`[bc] DEFCON is now ${parsed.level ?? 'off'}${defcon.pausedLevel() ? ': commands paused for everyone but the bot owners' : ''}.`);
+      if (!quiet) await message.react('✅').catch(() => {});
+    }
+    return { command };
+  }
+
   if (command !== 'hire') {
     await say(`❌ I do not know the bot command \`bc!${command.slice(0, 30)}\`. Nothing was saved.`);
     return { command: command.slice(0, 30) || '(blank)' };
@@ -223,7 +243,13 @@ async function catchUpHires(client) {
   if (!recent) return 0;
   let caught = 0;
   for (const message of [...recent.values()].reverse()) {
-    if (!/^bc!hire\s/i.test(String(message.content ?? '').trim())) continue;
+    const text = String(message.content ?? '').trim();
+    // bc!defcon lines are replayed too, oldest first; older ones are ignored.
+    if (/^bc!defcon\s/i.test(text)) {
+      await handleBotMessage(message, Date.now(), { quiet: true });
+      continue;
+    }
+    if (!/^bc!hire\s/i.test(text)) continue;
     if (Date.now() - message.createdTimestamp > MAX_AGE) continue;
     if (message.reactions?.cache?.get('✅')?.me) continue;
     const handled = await handleBotMessage(message, Date.now(), { quiet: true });

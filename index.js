@@ -10,6 +10,8 @@ const { startNewHireChecks } = require('./handlers/newhires');
 const { logCommand, formatOptions } = require('./handlers/commandlog');
 const { say } = require('./handlers/progress');
 const { handleBotMessage, clearPendingHire, catchUpHires } = require('./handlers/botcomms');
+const { pausedLevel } = require('./handlers/defcon');
+const { isOwner } = require('./handlers/permissions');
 const { registerEverywhere, registerInGuild } = require('./handlers/register');
 const { handleImpersonate } = require('./handlers/impersonate');
 const { isPing, replyPing } = require('./handlers/ping');
@@ -113,6 +115,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
       name: interaction.commandName,
       args: formatOptions(interaction.options.data),
     });
+
+    // NorthCore OS at DEFCON 3 or stronger: commands pause for everyone but
+    // the bot owners until it posts bc!defcon off (handlers/defcon.js).
+    const pausedAt = pausedLevel();
+    if (pausedAt && !isOwner(interaction.user.id)) {
+      return void (await interaction.reply({ content: say.warn(`NorthCore OS is at **DEFCON ${pausedAt}**, so Staff Management commands are paused until it ends.`), flags: MessageFlags.Ephemeral }));
+    }
 
     const command = client.commands.get(interaction.commandName);
     if (!command) return;
